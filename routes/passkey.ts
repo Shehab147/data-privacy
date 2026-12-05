@@ -207,6 +207,11 @@ export async function loginVerify (req: Request, res: Response) {
     }
   })
 
+  if (!verification.verified) {
+    res.status(401).send()
+    return
+  }
+
   const user = await UserModel.findByPk(passkey.UserId)
   if (!user) {
     res.status(401).send(res.__('No account found for this passkey.'))
