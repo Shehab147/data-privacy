@@ -383,6 +383,13 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   }))
   // vuln-code-snippet end resetPasswordMortyChallenge
 
+  app.post('/api/Users', (req: Request, res: Response, next: NextFunction) => {
+    const { email, password, passwordRepeat, securityQuestion, securityAnswer, role } = req.body
+    req.body = { email, password, passwordRepeat, securityQuestion, securityAnswer }
+    if (role !== undefined && !Object.values(security.roles).includes(role)) req.body.role = role
+    next()
+  })
+
   // vuln-code-snippet start changeProductChallenge
   /** Authorization **/
   /* Checks on JWT in Authorization header */ // vuln-code-snippet hide-line
