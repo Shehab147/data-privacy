@@ -49,10 +49,27 @@ export const cutOffPoisonNullByte = (str: string) => {
   return str
 }
 
-export const isAuthorized = () => expressJwt(({ secret: publicKey }) as any)
+export const isAuthorized = () => {
+  const jwtMiddleware = expressJwt(({ secret: publicKey }) as any)
+  return (req: Request, res: Response, next: NextFunction) => {
+    const token = utils.jwtFrom(req)
+    if (token && !hasValidAlgorithm(token)) { // FIX (VUL-06): block unsigned/forged-algorithm tokens
+      res.status(401).json({ status: 'error', message: 'Unauthorized' }); return
+    }
+    jwtMiddleware(req, res, next)
+  }
+}
 export const denyAll = () => expressJwt({ secret: '' + Math.random() } as any)
 export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
-export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
+// FIX (VUL-06): a token is only trusted when it is signed with the expected RS256 algorithm.
+// Unsigned ('none') or otherwise-algorithm'd tokens are rejected before any verification.
+export const hasValidAlgorithm = (token: string) => {
+  try {
+    const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64').toString())
+    return header?.alg === 'RS256'
+  } catch { return false }
+}
+export const verify = (token: string) => (token && hasValidAlgorithm(token)) ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false // FIX (VUL-06): reject non-RS256 tokens
 export const decode = (token: string) => { return jws.decode(token)?.payload }
 
 export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
@@ -185,7 +202,7 @@ export const appendUserId = () => {
 
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
   const token = req.cookies.token || utils.jwtFrom(req)
-  if (token && authenticatedUsers.get(token) === undefined) {
+  if (token && hasValidAlgorithm(token) && authenticatedUsers.get(token) === undefined) { // FIX (VUL-06): never trust unsigned/forged tokens
     jwt.verify(token, publicKey, (err: Error | null, decoded: any) => {
       if (err === null && decoded?.data !== undefined) {
         authenticatedUsers.put(token, decoded)

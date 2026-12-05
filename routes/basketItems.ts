@@ -34,7 +34,9 @@ export function addBasketItem () {
     }
 
     const user = security.authenticatedUsers.from(req)
-    if (user && basketIds[0] && basketIds[0] !== 'undefined' && Number(user.bid) != Number(basketIds[0])) { // eslint-disable-line eqeqeq
+    // FIX (VUL-04): EVERY supplied BasketId must belong to the authenticated user.
+    // Checking all values (not only the first) defeats HTTP Parameter Pollution.
+    if (user && basketIds.some((b: any) => b && b !== 'undefined' && Number(user.bid) !== Number(b))) {
       res.status(401).send('{\'error\' : \'Invalid BasketId\'}')
     } else {
       const basketItem = {
@@ -42,7 +44,6 @@ export function addBasketItem () {
         BasketId: basketIds[basketIds.length - 1],
         quantity: quantities[quantities.length - 1]
       }
-      challengeUtils.solveIf(challenges.basketManipulateChallenge, () => { return user && basketItem.BasketId && basketItem.BasketId !== 'undefined' && user.bid != basketItem.BasketId }) // eslint-disable-line eqeqeq
 
       const basketItemInstance = BasketItemModel.build(basketItem)
       try {
@@ -67,7 +68,11 @@ export function quantityCheckBeforeBasketItemUpdate () {
     try {
       const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
       const user = security.authenticatedUsers.from(req)
-      challengeUtils.solveIf(challenges.basketManipulateChallenge, () => { return user && req.body.BasketId && user.bid != req.body.BasketId }) // eslint-disable-line eqeqeq
+      // FIX (VUL-04): forbid reassigning a basket item to another user's basket.
+      if (user && req.body.BasketId && Number(user.bid) !== Number(req.body.BasketId)) {
+        res.status(401).send('{\'error\' : \'Invalid BasketId\'}')
+        return
+      }
       if (req.body.quantity) {
         if (item == null) {
           throw new Error('No such item found!')
